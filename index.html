@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Italiano Pocket</title>
+    <style>
+        :root { --verde: #008C45; --branco: #FFFFFF; --vermelho: #CD212A; --azul: #2196F3; --cinza: #f8f9fa; }
+        body { font-family: sans-serif; background-color: #ddd; margin: 0; padding: 8px; display: flex; justify-content: center; height: 100vh; overflow: hidden; }
+        .app-container { background: var(--branco); width: 100%; max-width: 400px; height: 100%; display: flex; flex-direction: column; padding: 12px; border-radius: 15px; box-sizing: border-box; }
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        h2 { font-size: 1rem; margin: 0; color: var(--verde); }
+        .nav-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+        .tab-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; cursor: pointer; font-size: 0.8rem; font-weight: bold; background: #e9ecef; }
+        .tab-btn.active { background: var(--verde); color: white; }
+        .status-bar { display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; color: #666; margin-bottom: 5px; }
+        .watermark { color: var(--vermelho); font-weight: bold; font-size: 0.65rem; }
+        #timer { font-size: 1.5rem; font-weight: bold; color: var(--vermelho); text-align: center; margin-bottom: 5px; }
+        .display-area { background: var(--cinza); border-radius: 12px; padding: 10px; flex-grow: 1; display: flex; flex-direction: column; justify-content: center; border: 1px solid #dee2e6; margin-bottom: 8px; }
+        .guide-box { margin: 4px 0; }
+        .guide-label { font-size: 0.6rem; color: #999; text-transform: uppercase; }
+        .text-content { font-size: 1rem; color: #333; font-weight: 600; transition: opacity 0.2s; }
+        .text-hidden { opacity: 0 !important; }
+        #feedback { min-height: 30px; font-size: 0.85rem; text-align: center; margin-bottom: 5px; font-weight: bold; }
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        button { padding: 12px 5px; border: none; border-radius: 10px; font-weight: bold; font-size: 0.8rem; }
+        .btn-start { background: var(--verde); color: white; grid-column: span 2; padding: 14px; }
+        .btn-mic { background: var(--azul); color: white; grid-column: span 2; padding: 16px; font-size: 1rem; }
+        .btn-utility { background: #6c757d; color: white; }
+        .error-log { margin-top: 8px; height: 60px; overflow-y: auto; font-size: 0.7rem; border-top: 1px solid #eee; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <header><h2>🇮🇹 Allenamento</h2><div id="timer">5s</div></header>
+    <div class="nav-tabs">
+        <button id="tab-listen" class="tab-btn active" onclick="setMode('listen')">Rispondo Io</button>
+        <button id="tab-speak" class="tab-btn" onclick="setMode('speak')">Domando Io</button>
+    </div>
+    <div class="status-bar">
+        <span id="stat-line">Nº 0/150</span>
+        <span class="watermark">Sviluppato da Luis Novaes Unipessoal</span>
+        <span id="stat-att">Tentativi: 0/3</span>
+    </div>
+    <div class="display-area">
+        <div class="guide-box"><div class="guide-label">DOMANDA:</div><div id="text-top" class="text-content">Premi INIZIA</div></div>
+        <div style="border-top: 1px solid #ddd; margin: 5px 0;"></div>
+        <div class="guide-box"><div class="guide-label">RISPOSTA:</div><div id="text-bottom" class="text-content">---</div></div>
+    </div>
+    <div id="feedback"></div>
+    <div class="controls">
+        <button class="btn-start" onclick="initGame()">INIZIA ALLENAMENTO</button>
+        <button class="btn-utility" onclick="toggleInhibition('top')">👁️ NASCONDI DOMANDA</button>
+        <button class="btn-utility" onclick="toggleInhibition('bottom')">👁️ NASCONDI RISPOSTA</button>
+        <button class="btn-utility" onclick="skipStep()">SALTA ⏭️</button>
+        <button class="btn-utility" style="background:#333" onclick="stopGame()">FERMA ⏹️</button>
+        <button id="mic-btn" class="btn-mic" onclick="startListening()" disabled>🎤 PARLA ORA</button>
+    </div>
+    <div class="error-log"><ul id="error-list" style="padding:0; margin:0"></ul></div>
+</div>
+
+<script>
+const rawData = [
+    {q: "Come ti chiami?", a: "Mi chiamo Marco"}, {q: "Quanti anni hai?", a: "Ho venticinque anni"},
+    {q: "Di dove sei?", a: "Sono di Milano"}, {q: "Dove abiti?", a: "A Torino"},
+    {q: "Che lavoro fai?", a: "Sono insegnante"}, {q: "Studi o lavori?", a: "Studio all'università"},
+    {q: "Dove studi?", a: "Studio a Firenze"}, {q: "Che cosa studi?", a: "Studio architettura"},
+    {q: "Da quanto tempo vivi qui?", a: "Da tre anni"}, {q: "Sei sposato?", a: "No, sono single"},
+    {q: "Hai figli?", a: "No, non ho figli"}, {q: "Hai fratelli o sorelle?", a: "Sì, ho una sorella"},
+    {q: "Come si chiama tua madre?", a: "Si chiama Maria"}, {q: "Come si chiama tuo padre?", a: "Si chiama Giovanni"},
+    {q: "Hai animali domestici?", a: "Sì, ho un gatto"}, {q: "Come si chiama il tuo cane?", a: "Si chiama Lucky"},
+    {q: "Qual è il tuo colore preferito?", a: "Il blu"}, {q: "Che lingue parli?", a: "Parlo italiano e spagnolo"},
+    {q: "Parli francese?", a: "No, solo un po'"}, {q: "Da quanto tempo studi italiano?", a: "Da sei mesi"},
+    {q: "Che ore sono?", a: "Sono le otto"}, {q: "Che giorno è oggi?", a: "È martedì"},
+    {q: "Che data è oggi?", a: "È il dieci maggio"}, {q: "Che giorno era ieri?", a: "Era lunedì"},
+    {q: "Che giorno sarà domani?", a: "Sarà mercoledì"}, {q: "Quando è il tuo compleanno?", a: "Il due ottobre"},
+    {q: "Quante ore dormi la notte?", a: "Circa otto ore"}, {q: "Ti svegli presto?", a: "Sì, sempre alle sei"},
+    {q: "Ti alzi subito?", a: "No, resto un po' a letto"}, {q: "A che ora ceni?", a: "Verso le venti"},
+    {q: "Che stagione preferisci?", a: "L'estate"}, {q: "Che mese è?", a: "È maggio"},
+    {q: "Fa freddo oggi?", a: "No, si sta bene"}, {q: "C'è il sole?", a: "Sì, è una bella giornata"},
+    {q: "Piove spesso qui?", a: "In inverno sì"}, {q: "Nevica?", a: "Solo a dicembre"},
+    {q: "Com'è il clima a Roma?", a: "È mite"}, {q: "Che tempo fa domani?", a: "Sarà sereno"},
+    {q: "Hai un orologio?", a: "Sì, al polso"}, {q: "Hai tempo ora?", a: "Sì, dimmi"},
+    {q: "Dove vivi?", a: "In centro città"}, {q: "Com'è la tua casa?", a: "È piccola ma accogliente"},
+    {q: "Hai un balcone?", a: "Sì, con piante"}, {q: "Hai un giardino?", a: "No, vivo in appartamento"},
+    {q: "In quante stanze vivi?", a: "In tre stanze"}, {q: "Con chi vivi?", a: "Con la mia famiglia"},
+    {q: "Hai una camera tua?", a: "Sì, è molto luminosa"}, {q: "Hai una lavatrice?", a: "Sì, ne ho appena comprata una"},
+    {q: "Ti piace cucinare?", a: "Sì, molto"}, {q: "Cosa cucini di solito?", a: "Pasta e verdure"},
+    {q: "Ti piace pulire casa?", a: "Non tanto"}, {q: "Quanto spesso pulisci casa?", a: "Una volta a settimana"},
+    {q: "Hai il wifi a casa?", a: "Sì, è veloce"}, {q: "Hai la TV in camera?", a: "No, solo in salotto"},
+    {q: "Come trascorri la domenica?", a: "Riposo e cucino"}, {q: "Fai la spesa ogni giorno?", a: "No, due volte a settimana"},
+    {q: "Vai al mercato?", a: "Sì, ogni sabato"}, {q: "Hai un frigorifero grande?", a: "Sì, molto capiente"},
+    {q: "Cosa c'è nel tuo frigo?", a: "Frutta, verdura, latte"}, {q: "Bevi il caffè a casa?", a: "Sempre"},
+    {q: "Ti piace leggere?", a: "Sì, romanzi storici"}, {q: "Che tipo di musica ascolti?", a: "Rock e pop"},
+    {q: "Vai spesso al cinema?", a: "Quando posso"}, {q: "Ti piacciono i film d'azione?", a: "Sì, molto"},
+    {q: "Guardi serie TV?", a: "Sì, in streaming"}, {q: "Ti piace ballare?", a: "Solo in discoteca"},
+    {q: "Fai sport?", a: "Sì, corro ogni mattina"}, {q: "Quale sport pratichi?", a: "Nuoto"},
+    {q: "Vai in palestra?", a: "Due volte a settimana"}, {q: "Fai yoga?", a: "No, ma vorrei iniziare"},
+    {q: "Hai un hobby creativo?", a: "Disegno e dipingo"}, {q: "Ti piace fotografare?", a: "Sì, specialmente la natura"},
+    {q: "Hai un blog?", a: "Sì, parlo di viaggi"}, {q: "Ti piace scrivere?", a: "Sì, scrivo racconti"},
+    {q: "Vai spesso a fare passeggiate?", a: "Ogni sera"}, {q: "Ti piace il mare?", a: "Tantissimo"},
+    {q: "Vai in montagna?", a: "In estate"}, {q: "Ti piace viaggiare?", a: "Sì, adoro"},
+    {q: "Che posti hai visitato?", a: "Francia, Spagna, Grecia"}, {q: "Qual è il tuo posto preferito?", a: "Venezia"},
+    {q: "Studi l'italiano?", a: "Sì, ogni giorno"}, {q: "Perché studi italiano?", a: "Per viaggiare e lavorare"},
+    {q: "Ti piace la grammatica?", a: "Non molto, ma è utile"}, {q: "Sai leggere bene in italiano?", a: "Sì, ma devo migliorare"},
+    {q: "Scrivi in italiano?", a: "Sì, ma lentamente"}, {q: "Parli fluentemente?", a: "Non ancora"},
+    {q: "Fai esercizi ogni giorno?", a: "Quando posso"}, {q: "Hai un libro di grammatica?", a: "Sì, l'ho acquistato in libreria il mese scorso"},
+    {q: "Usi app per studiare?", a: "Sì, ne ho appena scaricata una"}, {q: "Hai un insegnante privato?", a: "No, studio da solo"},
+    {q: "Ti piace la pizza?", a: "È il mio piatto preferito"}, {q: "Preferisci il tè o il caffè?", a: "Il caffè"},
+    {q: "Ti piacciono i dolci?", a: "Sì, soprattutto il tiramisù"}, {q: "Qual è il tuo film preferito?", a: "La vita è bella"},
+    {q: "Quale stagione preferisci?", a: "La primavera"}, {q: "Qual è il tuo animale preferito?", a: "Il gatto"},
+    {q: "Ti piacciono i cani?", a: "Sì, molto"}, {q: "Ti piace lavorare in gruppo?", a: "Sì, è stimolante"},
+    {q: "Ti piace guidare?", a: "Sì, ma solo in città"}, {q: "Preferisci il mare o la montagna?", a: "Il mare"},
+    {q: "Cosa mangi a colazione?", a: "Di solito biscotti e latte"}, {q: "Cosa mangi a pranzo?", a: "Pasta e insalata"},
+    {q: "Cosa mangi a cena?", a: "Qualcosa di leggero"}, {q: "Bevi vino?", a: "Solo in occasioni speciali"},
+    {q: "Bevi birra?", a: "Qualche volta"}, {q: "Ti piace il formaggio?", a: "Sì, soprattutto il parmigiano"},
+    {q: "Sai cucinare?", a: "Un po', ma sto imparando"}, {q: "Vai spesso al ristorante?", a: "Solo il fine settimana"},
+    {q: "Qual è il tuo piatto preferito?", a: "Lasagne al forno"}, {q: "Ti piace il cibo piccante?", a: "No, troppo forte"},
+    {q: "Mangi carne?", a: "Sì, ma non tanta"}, {q: "Sei vegetariano?", a: "No, ma mangio molte verdure"},
+    {q: "Ti piace il pesce?", a: "Sì, soprattutto il salmone"}, {q: "Mangi dolci ogni giorno?", a: "No, solo a volte"},
+    {q: "Qual è il tuo dolce preferito?", a: "Il gelato"}, {q: "Bevi acqua naturale?", a: "Naturale"},
+    {q: "Ti piace cucinare per gli altri?", a: "Sì, con piacere"}, {q: "Hai mai mangiato sushi?", a: "Sì, mi piace molto"},
+    {q: "Mangi spesso fuori casa?", a: "Solo quando sono stanco"}, {q: "Prendi il caffè dopo pranzo?", a: "Sempre"},
+    {q: "Viaggi spesso?", a: "Sì, appena posso"}, {q: "Dove sei stato l'ultima volta?", a: "A Napoli"},
+    {q: "Qual è il tuo prossimo viaggio?", a: "Parigi"}, {q: "Ti piace viaggiare in treno?", a: "Sì, è comodo"},
+    {q: "Hai mai preso un aereo?", a: "Sì, molte volte"}, {q: "Preferisci l'aereo o il treno?", a: "Il treno"},
+    {q: "Hai mai perso un volo?", a: "No, mai"}, {q: "Sei mai andato in America?", a: "No, mi piacerebbe"},
+    {q: "Dove vuoi andare in vacanza?", a: "In Grecia"}, {q: "Come vai al lavoro?", a: "In autobus"},
+    {q: "Hai la patente?", a: "Sì, da cinque anni"}, {q: "Hai una macchina?", a: "Sì, ho un'utilitaria"},
+    {q: "Usi spesso i mezzi pubblici?", a: "Sì, ogni giorno"}, {q: "Sai guidare uno scooter?", a: "No, mai provato"},
+    {q: "Ti piace andare in bicicletta?", a: "Sì, soprattutto in estate"}, {q: "Che lavoro fai?", a: "Sono ingegnere"},
+    {q: "Dove lavori?", a: "In un'azienda informatica"}, {q: "Ti piace il tuo lavoro?", a: "Sì, abbastanza"},
+    {q: "Da quanto tempo lavori lì?", a: "Da due anni"}, {q: "Perché hai scelto questo lavoro?", a: "Perché è ben pagato"},
+    {q: "Quanti colleghi hai?", a: "Circa venti"}, {q: "Lavori da casa?", a: "Sì, in smart working"},
+    {q: "Ora di inizio?", a: "Alle nove"}, {q: "Pausa pranzo?", a: "Dalle tredici alle quattordici"},
+    {q: "Hai una laurea?", a: "Sì, in economia"}, {q: "Parli inglese sul lavoro?", a: "Sì, ogni giorno"},
+    {q: "Usi il computer al lavoro?", a: "Sempre"}, {q: "Hai pause caffè?", a: "Sì, brevi"},
+    {q: "Hai ferie?", a: "Quattro settimane l'anno"}, {q: "Lavori anche il sabato?", a: "No, solo dal lunedì al venerdì"}
+];
+
+let currentIndex = 0, attempts = 0, mode = 'listen', timer = null, timeLeft = 5;
+const synth = window.speechSynthesis;
+const SpeechRecognition = window.webkitSpeechRecognition || window.SpeechRecognition;
+const recog = new SpeechRecognition();
+recog.lang = 'it-IT';
+
+function setMode(m) {
+    mode = m;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + m).classList.add('active');
+    stopGame();
+}
+
+function initGame() { currentIndex = 0; loadStep(); }
+
+function loadStep() {
+    if (currentIndex >= rawData.length) return alert("Finito!");
+    attempts = 0; updateStats();
+    clearInterval(timer);
+    document.getElementById('timer').innerText = "5s";
+    document.getElementById('feedback').innerText = "";
+    
+    const item = rawData[currentIndex];
+    document.getElementById('text-top').innerText = item.q;
+    document.getElementById('text-bottom').innerText = item.a;
+    
+    if (mode === 'listen') {
+        document.getElementById('mic-btn').disabled = true;
+        const utter = new SpeechSynthesisUtterance(item.q);
+        utter.lang = 'it-IT';
+        utter.onend = () => { document.getElementById('mic-btn').disabled = false; };
+        synth.speak(utter);
+    } else {
+        document.getElementById('mic-btn').disabled = false;
+    }
+}
+
+function startTimer() {
+    clearInterval(timer); 
+    timeLeft = 5;
+    document.getElementById('timer').innerText = timeLeft + "s";
+    timer = setInterval(() => {
+        timeLeft--; 
+        document.getElementById('timer').innerText = timeLeft + "s";
+        if (timeLeft <= 0) { 
+            clearInterval(timer); 
+            recog.stop();
+            handleFailure("Tempo scaduto!"); 
+        }
+    }, 1000);
+}
+
+function startListening() { 
+    try {
+        recog.start(); 
+        document.getElementById('mic-btn').innerText = "🔴 ASCOLTANDO...";
+        startTimer();
+    } catch(e) { console.log("Errore microfono"); }
+}
+
+recog.onresult = (e) => {
+    clearInterval(timer);
+    const speech = e.results[0][0].transcript.toLowerCase().replace(/[.,?!]/g, "");
+    const item = rawData[currentIndex];
+    const target = (mode === 'listen' ? item.a : item.q).toLowerCase().replace(/[.,?!]/g, "");
+    document.getElementById('mic-btn').innerText = "🎤 PARLA ORA";
+
+    if (speech.includes(target) || target.includes(speech)) {
+        document.getElementById('feedback').innerHTML = "<span style='color:green'>✅ Bravissimo!</span>";
+        if (mode === 'speak') {
+            const reply = new SpeechSynthesisUtterance(item.a);
+            reply.lang = 'it-IT';
+            reply.onend = () => { setTimeout(() => { currentIndex++; loadStep(); }, 800); };
+            synth.speak(reply);
+        } else {
+            setTimeout(() => { currentIndex++; loadStep(); }, 1200);
+        }
+    } else {
+        attempts++;
+        if (attempts >= 3) handleFailure("Sbagliato!");
+        else { 
+            document.getElementById('feedback').innerText = "❌ Riprova (" + attempts + "/3)"; 
+            updateStats();
+        }
+    }
+};
+
+recog.onerror = () => {
+    document.getElementById('mic-btn').innerText = "🎤 PARLA ORA";
+    clearInterval(timer);
+};
+
+function handleFailure(msg) {
+    clearInterval(timer);
+    const item = rawData[currentIndex];
+    const targetText = (mode === 'listen' ? item.a : item.q);
+    document.getElementById('feedback').innerHTML = `<span style='color:red'>${msg}</span><br><small>${targetText}</small>`;
+    
+    const correction = new SpeechSynthesisUtterance(targetText);
+    correction.lang = 'it-IT';
+    
+    correction.onend = () => {
+        if (mode === 'speak') {
+            const answerAfterCorrection = new SpeechSynthesisUtterance(item.a);
+            answerAfterCorrection.lang = 'it-IT';
+            answerAfterCorrection.onend = () => { setTimeout(() => { currentIndex++; loadStep(); }, 1000); };
+            synth.speak(answerAfterCorrection);
+        } else {
+            setTimeout(() => { currentIndex++; loadStep(); }, 1000);
+        }
+    };
+    
+    synth.speak(correction);
+
+    const li = document.createElement('li'); 
+    li.innerText = `${item.q} -> ${item.a}`;
+    document.getElementById('error-list').prepend(li);
+}
+
+function toggleInhibition(p) {
+    if(p === 'top') document.getElementById('text-top').classList.toggle('text-hidden');
+    else document.getElementById('text-bottom').classList.toggle('text-hidden');
+}
+
+function updateStats() {
+    document.getElementById('stat-line').innerText = `Nº ${currentIndex + 1}/150`;
+    document.getElementById('stat-att').innerText = `Tentativi: ${attempts}/3`;
+}
+
+function skipStep() { currentIndex++; loadStep(); }
+function stopGame() { clearInterval(timer); synth.cancel(); document.getElementById('text-top').innerText = "Premi INIZIA"; document.getElementById('text-bottom').innerText = "---"; document.getElementById('timer').innerText = "5s"; }
+</script>
+</body>
+</html>
